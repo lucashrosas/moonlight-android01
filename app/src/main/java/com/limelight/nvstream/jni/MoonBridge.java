@@ -418,5 +418,18 @@ public class MoonBridge {
 
     public static native boolean guessControllerHasShareButton(int vendorId, int productId);
 
+    // Sunshine01 lab extension: latency timeline (see LatencyTimeline.java)
+    public static native void ss01SetTimelineEnabled(boolean enabled);
+
+    // Sends one clock-sync request to a Sunshine01 host; false if the stream isn't ready
+    public static native boolean ss01SendTimeSync();
+
+    // Same clock as DecodeUnit receive/enqueue times (CLOCK_MONOTONIC_RAW based, microseconds)
+    public static native long ss01GetMicroseconds();
+
+    // Waiting native timeline events as JSON lines, or null when there are none.
+    // Only one thread may call this (it uses a static buffer).
+    public static native String ss01PollTimelineEvents();
+
     public static native void init();
 }

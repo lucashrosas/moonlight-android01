@@ -105,6 +105,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private static final int EXCEPTION_REPORT_DELAY_MS = 3000;
 
     private VideoStats activeWindowVideoStats;
+    private volatile LatencyTimeline latencyTimeline; // Sunshine01 lab extension, null when off
     private VideoStats lastWindowVideoStats;
     private VideoStats globalVideoStats;
 
@@ -657,10 +658,14 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             }
         }
 
-        if (USE_FRAME_RENDER_TIME && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if ((USE_FRAME_RENDER_TIME || latencyTimeline != null) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             videoDecoder.setOnFrameRenderedListener(new MediaCodec.OnFrameRenderedListener() {
                 @Override
                 public void onFrameRendered(MediaCodec mediaCodec, long presentationTimeUs, long renderTimeNanos) {
+                    LatencyTimeline timeline = latencyTimeline;
+                    if (timeline != null) {
+                        timeline.onFrameRendered(presentationTimeUs, renderTimeNanos);
+                    }
                     long delta = (renderTimeNanos / 1000000L) - (presentationTimeUs / 1000);
                     if (delta >= 0 && delta < 1000) {
                         if (USE_FRAME_RENDER_TIME) {
@@ -672,6 +677,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         }
 
         return 0;
+    }
+
+    // Sunshine01: per-frame latency log (null turns it off)
+    public void setLatencyTimeline(LatencyTimeline timeline) {
+        this.latencyTimeline = timeline;
     }
 
     @Override
@@ -1024,6 +1034,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                         if (outIndex >= 0) {
                             long presentationTimeUs = info.presentationTimeUs;
                             int lastIndex = outIndex;
+                            LatencyTimeline timeline = latencyTimeline;
+                            if (timeline != null) {
+                                timeline.onFrameDecoded(presentationTimeUs);
+                            }
 
                             numFramesOut++;
 
@@ -1037,6 +1051,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
                                     lastIndex = outIndex;
                                     presentationTimeUs = info.presentationTimeUs;
+                                    if (timeline != null) {
+                                        timeline.onFrameDecoded(presentationTimeUs);
+                                    }
                                 }
 
                                 if (prefs.framePacing == PreferenceConfiguration.FRAME_PACING_MAX_SMOOTHNESS ||
@@ -1700,6 +1717,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         if (!queueNextInputBuffer(timestampUs, codecFlags)) {
             return MoonBridge.DR_NEED_IDR;
+        }
+
+        LatencyTimeline timeline = latencyTimeline;
+        if (timeline != null) {
+            timeline.onFrameQueued(frameNumber, frameType, frameHostProcessingLatency,
+                    receiveTimeUs, enqueueTimeUs, timestampUs);
         }
 
         return MoonBridge.DR_OK;

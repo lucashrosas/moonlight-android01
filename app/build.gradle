@@ -174,11 +174,32 @@ android {
         }
     }
 
+    // Sunshine01 lab builds: sign debug APKs with a fixed key so every new build installs
+    // over the last one (adb install -r) and keeps the pairing with the host. Without
+    // lab-signing.properties next to settings.gradle, Android's usual debug key in
+    // %USERPROFILE%\.android\debug.keystore is used, which is also fixed per computer.
+    def labSigningFile = rootProject.file('lab-signing.properties')
+    if (labSigningFile.exists()) {
+        def labSigning = new Properties()
+        labSigningFile.withInputStream { labSigning.load(it) }
+        signingConfigs {
+            lab {
+                storeFile file(labSigning['storeFile'])
+                storePassword labSigning['storePassword']
+                keyAlias labSigning['keyAlias']
+                keyPassword labSigning['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
-            resValue "string", "app_label", "Moonlight (Debug)"
-            resValue "string", "app_label_root", "Moonlight (Root Debug)"
+            resValue "string", "app_label", "Moonlight S01 (Debug)"
+            resValue "string", "app_label_root", "Moonlight S01 (Root Debug)"
+            if (labSigningFile.exists()) {
+                signingConfig signingConfigs.lab
+            }
         }
         release {
             // To whomever is releasing/using an APK in release mode with

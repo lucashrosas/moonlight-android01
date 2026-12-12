@@ -14,6 +14,7 @@ import com.limelight.binding.input.evdev.EvdevListener;
 import com.limelight.binding.input.touch.TouchContext;
 import com.limelight.binding.input.virtual_controller.VirtualController;
 import com.limelight.binding.video.CrashListener;
+import com.limelight.binding.video.LatencyTimeline;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.binding.video.PerfOverlayListener;
@@ -79,6 +80,9 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -126,6 +130,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private boolean attemptedConnection = false;
     private int suppressPipRefCount = 0;
     private String pcName;
+    private LatencyTimeline latencyTimeline; // Sunshine01 lab extension
     private String appName;
     private NvApp app;
     private float desiredRefreshRate;
@@ -392,6 +397,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 willStreamHdr,
                 glPrefs.glRenderer,
                 this);
+
+        // Sunshine01 lab extension: per-frame latency log on this device
+        if (prefConfig.ss01LatencyLog) {
+            JSONObject latencyInfo = new JSONObject();
+            try {
+                latencyInfo.put("width", prefConfig.width);
+                latencyInfo.put("height", prefConfig.height);
+                latencyInfo.put("fps", prefConfig.fps);
+                latencyInfo.put("bitrate_kbps", prefConfig.bitrate);
+                latencyInfo.put("frame_pacing", prefConfig.framePacing);
+                latencyInfo.put("video_format_pref", String.valueOf(prefConfig.videoFormat));
+                latencyInfo.put("app_version", BuildConfig.VERSION_NAME);
+            } catch (JSONException ignored) {
+            }
+            latencyTimeline = new LatencyTimeline(this, prefConfig.fps, latencyInfo);
+            decoderRenderer.setLatencyTimeline(latencyTimeline);
+        }
 
         // Don't stream HDR if the decoder can't support it
         if (willStreamHdr && !decoderRenderer.isHevcMain10Hdr10Supported() && !decoderRenderer.isAv1Main10Supported()) {
@@ -2240,8 +2262,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // thread to keep things smooth for the UI. Inside moonlight-common,
             // we prevent another thread from starting a connection before and
             // during the process of stopping this one.
+            final LatencyTimeline timeline = latencyTimeline;
             new Thread() {
                 public void run() {
+                    // Sunshine01: close the latency log before the connection goes away
+                    if (timeline != null) {
+                        timeline.stop();
+                    }
                     conn.stop();
                 }
             }.start();
@@ -2515,6 +2542,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             UiHelper.notifyStreamConnecting(Game.this);
 
             decoderRenderer.setRenderTarget(holder);
+            if (latencyTimeline != null && !latencyTimeline.start()) {
+                // Couldn't open the files; stream without the log
+                decoderRenderer.setLatencyTimeline(null);
+                latencyTimeline = null;
+            }
             conn.start(new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx),
                     decoderRenderer, Game.this);
         }

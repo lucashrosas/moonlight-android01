@@ -45,3 +45,7 @@ app/.externalNativeBuild/
 
 # Prebuilt dependencies
 libs/
+# Sunshine01 lab signing (keystore path and passwords stay on the build computer)
+lab-signing.properties
+*.keystore
+*.jks

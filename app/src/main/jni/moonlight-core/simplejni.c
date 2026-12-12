@@ -271,3 +271,29 @@ Java_com_limelight_nvstream_jni_MoonBridge_guessControllerHasShareButton(JNIEnv 
     // Xbox Series X controllers have a share button
     return SDL_IsJoystickXboxSeriesX(vendorId, productId);
 }
+// Sunshine01 lab extension: latency timeline
+
+JNIEXPORT void JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_ss01SetTimelineEnabled(JNIEnv *env, jclass clazz, jboolean enabled) {
+    LiSs01SetTimelineEnabled(enabled ? true : false);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_ss01SendTimeSync(JNIEnv *env, jclass clazz) {
+    return LiSs01SendTimeSync() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_ss01GetMicroseconds(JNIEnv *env, jclass clazz) {
+    return (jlong)LiGetMicroseconds();
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_ss01PollTimelineEvents(JNIEnv *env, jclass clazz) {
+    static char buffer[64 * 1024];
+    int written = LiSs01PollTimelineEvents(buffer, sizeof(buffer));
+    if (written <= 0) {
+        return NULL;
+    }
+    return (*env)->NewStringUTF(env, buffer);
+}
