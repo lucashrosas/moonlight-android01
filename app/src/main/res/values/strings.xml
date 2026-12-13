@@ -253,6 +253,8 @@
     <string name="title_enable_perf_overlay">Show performance stats while streaming</string>
     <string name="summary_enable_perf_overlay">Display real-time stream performance information while streaming</string>
     <string name="title_ss01_latency_log">Sunshine01: write latency logs</string>
+    <string name="title_ss01_display_pacing">Sunshine01: match my screen\'s refresh</string>
+    <string name="summary_ss01_display_pacing">Tell a Sunshine01 host this screen\'s real refresh rate and timing so it captures in step with it (fewer dropped and repeated frames). Works best with frame pacing set to lowest latency</string>
     <string name="summary_ss01_latency_log">Save a per-frame timeline, input packets and clock-sync samples to Android/data/(this app)/files/latency_logs for the Sunshine01 lab tools</string>
     <string name="title_enable_post_stream_toast">Show latency message after streaming</string>
     <string name="summary_enable_post_stream_toast">Display a latency information message after the stream ends</string>

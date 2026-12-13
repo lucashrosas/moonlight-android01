@@ -431,5 +431,11 @@ public class MoonBridge {
     // Only one thread may call this (it uses a static buffer).
     public static native String ss01PollTimelineEvents();
 
+    // Sunshine01 lab extension: tells a Sunshine01 host how this screen refreshes and how long
+    // before each refresh frames finish decoding (see DisplayPacer.java). False if not sent.
+    public static native boolean ss01SendDisplayPacing(int displayPeriodNs, int tickPeriodNs,
+                                                       int leadMedianUs, int leadSpreadUs,
+                                                       int samples, int framesDecoded, int framesRendered);
+
     public static native void init();
 }

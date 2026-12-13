@@ -14,6 +14,7 @@ import com.limelight.binding.input.evdev.EvdevListener;
 import com.limelight.binding.input.touch.TouchContext;
 import com.limelight.binding.input.virtual_controller.VirtualController;
 import com.limelight.binding.video.CrashListener;
+import com.limelight.binding.video.DisplayPacer;
 import com.limelight.binding.video.LatencyTimeline;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.binding.video.MediaCodecHelper;
@@ -131,6 +132,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private int suppressPipRefCount = 0;
     private String pcName;
     private LatencyTimeline latencyTimeline; // Sunshine01 lab extension
+    private DisplayPacer displayPacer; // Sunshine01 lab extension
+    private java.util.concurrent.ScheduledExecutorService displayPacerExecutor;
     private String appName;
     private NvApp app;
     private float desiredRefreshRate;
@@ -409,6 +412,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 latencyInfo.put("frame_pacing", prefConfig.framePacing);
                 latencyInfo.put("video_format_pref", String.valueOf(prefConfig.videoFormat));
                 latencyInfo.put("app_version", BuildConfig.VERSION_NAME);
+                latencyInfo.put("display_pacing", prefConfig.ss01DisplayPacing);
             } catch (JSONException ignored) {
             }
             latencyTimeline = new LatencyTimeline(this, prefConfig.fps, latencyInfo);
@@ -502,6 +506,29 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setColorRange(decoderRenderer.getPreferredColorRange())
                 .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
                 .build();
+
+        // Sunshine01 lab extension: measure this screen so a Sunshine01 host can capture in step with it.
+        // It needs the on-screen timestamps, which only "lowest latency" frame pacing gives frame by frame;
+        // with other pacing modes the reports still work but frames wait in the queue, so the lead is less useful.
+        if (prefConfig.ss01DisplayPacing) {
+            LimeLog.info("Sunshine01 display pacing: on (stream " + chosenFrameRate + " fps, screen reports " +
+                    displayRefreshRate + " Hz, frame pacing " + prefConfig.framePacing + ")");
+            displayPacer = new DisplayPacer(chosenFrameRate, displayRefreshRate,
+                    new DisplayPacer.Sender() {
+                        @Override
+                        public boolean send(DisplayPacer.Report r) {
+                            return MoonBridge.ss01SendDisplayPacing((int) r.displayPeriodNs, (int) r.tickPeriodNs,
+                                    r.leadMedianUs, r.leadSpreadUs, r.samples, r.framesDecoded, r.framesRendered);
+                        }
+                    },
+                    new DisplayPacer.Logger() {
+                        @Override
+                        public void log(String message) {
+                            LimeLog.info(message);
+                        }
+                    });
+            decoderRenderer.setDisplayPacer(displayPacer);
+        }
 
         // Initialize the connection
         conn = new NvConnection(getApplicationContext(),
@@ -2263,6 +2290,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // we prevent another thread from starting a connection before and
             // during the process of stopping this one.
             final LatencyTimeline timeline = latencyTimeline;
+            stopDisplayPacer();
             new Thread() {
                 public void run() {
                     // Sunshine01: close the latency log before the connection goes away
@@ -2547,8 +2575,40 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 decoderRenderer.setLatencyTimeline(null);
                 latencyTimeline = null;
             }
+            startDisplayPacer();
             conn.start(new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx),
                     decoderRenderer, Game.this);
+        }
+    }
+
+    // Sunshine01: the pacer is polled every 100 ms and sends a report every ~500 ms once it has data
+    private void startDisplayPacer() {
+        final DisplayPacer pacer = displayPacer;
+        if (pacer == null || displayPacerExecutor != null) {
+            return;
+        }
+        displayPacerExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+        displayPacerExecutor.scheduleWithFixedDelay(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    pacer.poll(System.nanoTime());
+                } catch (Throwable t) {
+                    // Never let a lab feature end the stream
+                    LimeLog.warning("Sunshine01 display pacing: " + t);
+                }
+            }
+        }, 100, 100, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private void stopDisplayPacer() {
+        if (displayPacerExecutor != null) {
+            displayPacerExecutor.shutdownNow();
+            displayPacerExecutor = null;
+        }
+        if (displayPacer != null) {
+            DisplayPacer.Report last = displayPacer.getLastReport();
+            LimeLog.info("Sunshine01 display pacing: stopped" + (last != null ? ", last report: " + last : ", no report was sent"));
         }
     }
 

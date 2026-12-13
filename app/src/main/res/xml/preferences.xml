@@ -269,6 +269,11 @@
             android:summary="@string/summary_ss01_latency_log"
             android:defaultValue="true"/>
         <CheckBoxPreference
+            android:key="checkbox_ss01_display_pacing"
+            android:title="@string/title_ss01_display_pacing"
+            android:summary="@string/summary_ss01_display_pacing"
+            android:defaultValue="true"/>
+        <CheckBoxPreference
             android:key="checkbox_enable_post_stream_toast"
             android:title="@string/title_enable_post_stream_toast"
             android:summary="@string/summary_enable_post_stream_toast"

@@ -283,6 +283,21 @@ Java_com_limelight_nvstream_jni_MoonBridge_ss01SendTimeSync(JNIEnv *env, jclass 
     return LiSs01SendTimeSync() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_ss01SendDisplayPacing(JNIEnv *env, jclass clazz,
+                                                                 jint displayPeriodNs, jint tickPeriodNs,
+                                                                 jint leadMedianUs, jint leadSpreadUs,
+                                                                 jint samples, jint framesDecoded, jint framesRendered) {
+    if (displayPeriodNs <= 0 || tickPeriodNs <= 0) {
+        return JNI_FALSE;
+    }
+    return LiSs01SendDisplayPacing((uint32_t)displayPeriodNs, (uint32_t)tickPeriodNs,
+                                   (int32_t)leadMedianUs, (int32_t)leadSpreadUs,
+                                   (uint16_t)(samples > 65535 ? 65535 : (samples < 0 ? 0 : samples)),
+                                   (uint16_t)(framesDecoded > 65535 ? 65535 : (framesDecoded < 0 ? 0 : framesDecoded)),
+                                   (uint16_t)(framesRendered > 65535 ? 65535 : (framesRendered < 0 ? 0 : framesRendered))) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jlong JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_ss01GetMicroseconds(JNIEnv *env, jclass clazz) {
     return (jlong)LiGetMicroseconds();

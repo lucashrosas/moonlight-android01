@@ -106,6 +106,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private VideoStats activeWindowVideoStats;
     private volatile LatencyTimeline latencyTimeline; // Sunshine01 lab extension, null when off
+    private volatile DisplayPacer displayPacer; // Sunshine01 lab extension, null when off
     private VideoStats lastWindowVideoStats;
     private VideoStats globalVideoStats;
 
@@ -658,13 +659,17 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             }
         }
 
-        if ((USE_FRAME_RENDER_TIME || latencyTimeline != null) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if ((USE_FRAME_RENDER_TIME || latencyTimeline != null || displayPacer != null) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             videoDecoder.setOnFrameRenderedListener(new MediaCodec.OnFrameRenderedListener() {
                 @Override
                 public void onFrameRendered(MediaCodec mediaCodec, long presentationTimeUs, long renderTimeNanos) {
                     LatencyTimeline timeline = latencyTimeline;
                     if (timeline != null) {
                         timeline.onFrameRendered(presentationTimeUs, renderTimeNanos);
+                    }
+                    DisplayPacer pacer = displayPacer;
+                    if (pacer != null) {
+                        pacer.onFrameRendered(renderTimeNanos);
                     }
                     long delta = (renderTimeNanos / 1000000L) - (presentationTimeUs / 1000);
                     if (delta >= 0 && delta < 1000) {
@@ -682,6 +687,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     // Sunshine01: per-frame latency log (null turns it off)
     public void setLatencyTimeline(LatencyTimeline timeline) {
         this.latencyTimeline = timeline;
+    }
+
+    // Sunshine01: measures the screen so the host can capture in step with it (null turns it off).
+    // Set it before the stream starts: the on-screen timestamp listener is registered when the decoder is set up.
+    public void setDisplayPacer(DisplayPacer pacer) {
+        this.displayPacer = pacer;
     }
 
     @Override
@@ -1038,6 +1049,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                             if (timeline != null) {
                                 timeline.onFrameDecoded(presentationTimeUs);
                             }
+                            DisplayPacer pacer = displayPacer;
+                            if (pacer != null) {
+                                pacer.onFrameDecoded(System.nanoTime());
+                            }
 
                             numFramesOut++;
 
@@ -1053,6 +1068,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                     presentationTimeUs = info.presentationTimeUs;
                                     if (timeline != null) {
                                         timeline.onFrameDecoded(presentationTimeUs);
+                                    }
+                                    if (pacer != null) {
+                                        pacer.onFrameDecoded(System.nanoTime());
                                     }
                                 }
 
